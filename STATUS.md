@@ -38,14 +38,15 @@
 - [x] เคลียร์มอนหมด → ZONE CLEAR
 
 ### Battle (คณิต = FIGHT)
-- [x] UI แนว Deltarune: กล่องขาว, พื้นดำ, เมนูเหลือง
-- [x] เมนู **FIGHT | ACT | MERCY**
-- [x] FIGHT → โจทย์ + **นับถอยหลัง**
-- [x] ถูก → FX ตัวเลข + ดาเมจมอน
+- [x] UI แนว **Deltarune stage**: พื้นดำ + กริดม่วง, ฮีโร่ซ้าย / มอนขวา
+- [x] แบท **ซ้อนเฉพาะกรอบเกม** (ไม่เต็ม browser / ไม่ล้นแผนที่)
+- [x] ใช้ battle set art: `assets/battle/hero_*`, `monster_*`, `fx_beam`
+- [x] แถบล่าง: nameplate HP + enemy HP + เมนู FIGHT/ACT/MERCY + dialog
+- [x] FIGHT → **โจทย์เด้ง dialog กลางจอ** + นับถอยหลัง
+- [x] ถูก → hero attack pose + beam FX + ดาเมจมอน
 - [x] ผิด / หมดเวลา → มอนตี + เสีย HP
-- [x] ACT = Check สตัทมอน
-- [x] MERCY = พยายามหนี (เสี่ยงโดนตี)
-- [x] พอร์เทรตผู้เล่น + สไปรต์มอน
+- [x] ACT / MERCY
+- [x] พาร์ตี้ 1 คน (HERO)
 - [x] ชนะ/แพ้ ปิดแบท กลับ overworld
 
 ### ดาเมจตามความยาก
