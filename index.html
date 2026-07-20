@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>N-Grade Odyssey</title>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%;
+    background: #0a0a12;
+    font-family: "Courier New", ui-monospace, monospace;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    color: #eee;
+    user-select: none;
+    touch-action: none;
+    overflow: hidden;
+  }
+  #wrap { position: relative; max-width: 100vw; }
+  #game-container canvas {
+    border: 3px solid #fff;
+    image-rendering: pixelated;
+    display: block;
+    max-width: 100vw;
+    height: auto;
+  }
+  #hint {
+    color: #888; font-size: 13px; margin-top: 8px; text-align: center;
+    padding: 0 12px;
+  }
+
+  /* ===== Mobile D-pad ===== */
+  #dpad {
+    display: none;
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    z-index: 15;
+    width: 168px;
+    height: 168px;
+    touch-action: none;
+  }
+  #dpad.show { display: block; }
+  #dpad.hidden-battle { display: none !important; }
+  .dpad-btn {
+    position: absolute;
+    width: 56px; height: 56px;
+    border: 3px solid #fff;
+    background: rgba(0,0,0,.55);
+    color: #ff0;
+    font-size: 22px;
+    font-weight: bold;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .dpad-btn:active, .dpad-btn.on {
+    background: rgba(255,220,0,.28);
+    border-color: #ff0;
+    transform: scale(0.96);
+  }
+  .dpad-btn.up { left: 56px; top: 0; }
+  .dpad-btn.down { left: 56px; bottom: 0; }
+  .dpad-btn.left { left: 0; top: 56px; }
+  .dpad-btn.right { right: 0; top: 56px; }
+  .dpad-center {
+    position: absolute; left: 56px; top: 56px;
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    border: 2px solid #444;
+    background: rgba(20,20,30,.4);
+    pointer-events: none;
+  }
+
+  /* ===== Battle overlay (Deltarune-ish) ===== */
+  #battle {
+    display: none;
+    position: fixed; inset: 0;
+    background: #000;
+    z-index: 20;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: "Courier New", ui-monospace, monospace;
+    touch-action: manipulation;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #battle.on { display: flex; }
+  #battleInner {
+    width: min(960px, 96vw);
+    max-width: 960px;
+  }
+  #bTop {
+    display: flex; gap: 16px; align-items: flex-start;
+    margin-bottom: 12px; min-height: 160px;
+  }
+  #bPortrait {
+    width: 128px; height: 128px;
+    border: 3px solid #fff; background: #111;
+    image-rendering: pixelated;
+    object-fit: contain;
+  }
+  #bEnemyWrap { flex: 1; text-align: center; position: relative; }
+  #bEnemyName {
+    color: #fff; font-size: 18px; margin-bottom: 6px; letter-spacing: 1px;
+  }
+  #bEnemySprite {
+    width: 128px; height: 128px;
+    image-rendering: pixelated;
+    object-fit: contain;
+    transition: transform .12s, filter .12s;
+  }
+  #bEnemySprite.hit {
+    filter: brightness(3);
+    transform: translateX(8px);
+  }
+  #bEnemySprite.attacking {
+    transform: translateX(-18px) scale(1.08);
+    filter: drop-shadow(0 0 8px #f44);
+  }
+  .bar-label { font-size: 12px; color: #aaa; text-align: left; margin-top: 4px; }
+  .bar {
+    height: 14px; border: 2px solid #fff; background: #222; position: relative;
+    margin: 2px 0 6px;
+  }
+  .bar > i {
+    display: block; height: 100%; width: 100%;
+    background: #0f0; transform-origin: left center;
+    transition: transform .2s;
+  }
+  .bar.hp-enemy > i { background: #f44; }
+  .bar.hp-player > i { background: #0f0; }
+  .bar.timer > i { background: #ff0; }
+
+  #bDialog {
+    border: 4px solid #fff; background: #000; color: #fff;
+    min-height: 88px; padding: 12px 14px; font-size: 16px; line-height: 1.45;
+    margin-bottom: 10px; white-space: pre-wrap;
+  }
+  #bDialog .yel { color: #ff0; }
+  #bDialog .red { color: #f55; }
+  #bDialog .cya { color: #6cf; }
+
+  #bQuiz {
+    border: 4px solid #fff; background: #000;
+    padding: 14px; text-align: center; margin-bottom: 10px;
+  }
+  #bQuiz.hidden { display: none; }
+  #bQtext {
+    color: #fff; font-size: 28px; margin: 8px 0 12px; letter-spacing: 1px;
+  }
+  #bDiff {
+    color: #aaa; font-size: 13px; margin-bottom: 6px;
+  }
+  #bAnswer {
+    font-size: 28px; width: 140px; text-align: center;
+    border: 3px solid #fff; background: #111; color: #fff;
+    padding: 6px; outline: none;
+    font-family: inherit;
+  }
+  #bAnswer:focus { border-color: #ff0; }
+  #bSubmit {
+    font-size: 18px; margin-left: 10px; padding: 8px 18px;
+    border: 3px solid #fff; background: #000; color: #ff0;
+    cursor: pointer; font-family: inherit; font-weight: bold;
+  }
+  #bSubmit:hover { background: #221; }
+  #bMsg { min-height: 22px; margin-top: 8px; font-size: 15px; color: #f88; }
+
+  #bMenu {
+    display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+  }
+  #bMenu.hidden { display: none; }
+  .bBtn {
+    border: 3px solid #fff; background: #000; color: #fff;
+    font-family: inherit; font-size: 16px; padding: 10px 18px;
+    cursor: pointer; min-width: 100px;
+  }
+  .bBtn:hover, .bBtn:focus { color: #ff0; border-color: #ff0; outline: none; }
+  .bBtn.sel { color: #ff0; border-color: #ff0; box-shadow: 0 0 0 2px #ff04; }
+
+  #bPlayerBar {
+    margin-top: 10px; border: 3px solid #fff; padding: 8px 12px; background: #000;
+    display: flex; gap: 16px; align-items: center; justify-content: space-between;
+  }
+  #bPlayerBar .name { color: #ff0; font-weight: bold; }
+  #bFx {
+    position: absolute; left: 50%; top: 40%;
+    transform: translate(-50%,-50%);
+    font-size: 42px; color: #6cf; font-weight: bold;
+    text-shadow: 0 0 12px #06f, 2px 2px 0 #000;
+    opacity: 0; pointer-events: none;
+    transition: opacity .15s, transform .25s;
+  }
+  #bFx.show {
+    opacity: 1;
+    transform: translate(-50%,-80%);
+  }
+  #flash {
+    display: none; position: fixed; inset: 0; background: #fff; z-index: 30;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="game-container"></div>
+</div>
+<div id="hint">คอม: WASD / ลูกศร · เดินสำรวจแมพ (กล้องตามตัว) &nbsp;|&nbsp; มือถือ: D-pad มุมล่างซ้าย &nbsp;|&nbsp; ชนมอนเพื่อสู้</div>
+<div id="flash"></div>
+
+<!-- Mobile virtual D-pad -->
+<div id="dpad" aria-label="ทิศทาง">
+  <div class="dpad-center"></div>
+  <div class="dpad-btn up" data-dir="up">▲</div>
+  <div class="dpad-btn left" data-dir="left">◀</div>
+  <div class="dpad-btn right" data-dir="right">▶</div>
+  <div class="dpad-btn down" data-dir="down">▼</div>
+</div>
+
+<div id="battle" aria-hidden="true">
+  <div id="battleInner">
+    <div id="bTop">
+      <img id="bPortrait" src="assets/portrait_player.png" alt="you">
+      <div id="bEnemyWrap">
+        <div id="bEnemyName">???</div>
+        <img id="bEnemySprite" src="assets/numbling.png" alt="enemy">
+        <div id="bFx"></div>
+        <div class="bar-label">ENEMY HP</div>
+        <div class="bar hp-enemy"><i id="bEnemyHpFill"></i></div>
+      </div>
+    </div>
+
+    <div id="bDialog">...</div>
+
+    <div id="bQuiz" class="hidden">
+      <div id="bDiff">ความยาก: -</div>
+      <div class="bar-label">เวลา</div>
+      <div class="bar timer"><i id="bTimerFill"></i></div>
+      <div id="bQtext">?</div>
+      <input id="bAnswer" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+      <button id="bSubmit" type="button">โจมตี!</button>
+      <div id="bMsg"></div>
+    </div>
+
+    <div id="bMenu">
+      <button class="bBtn sel" data-act="fight" type="button">★ FIGHT</button>
+      <button class="bBtn" data-act="check" type="button">ACT</button>
+      <button class="bBtn" data-act="mercy" type="button">MERCY</button>
+    </div>
+
+    <div id="bPlayerBar">
+      <span class="name">HERO</span>
+      <span style="flex:1">
+        <div class="bar-label">HP</div>
+        <div class="bar hp-player"><i id="bPlayerHpFill"></i></div>
+      </span>
+      <span id="bPlayerHpText">20 / 20</span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   N-Grade Odyssey — Deltarune-ish overworld + math battle
+   Correct answer → player attack pose + damage by difficulty
+   Wrong / timeout → monster attacks + player loses HP
+   ============================================================ */
+
+/** Camera / canvas (widescreen 16:9). World is larger — camera scrolls. */
+const VIEW_W = 960, VIEW_H = 540;
+/**
+ * World size: map art (1280×720) scaled up so there's room to explore.
+ * Camera pans when the player walks past the viewport center.
+ */
+const MAP_W = 1920, MAP_H = 1080;
+const TILE = 32;
+const CHAR_SCALE = 2;
+// legacy aliases (viewport size) for any remaining helpers
+const W = VIEW_W, H = VIEW_H;
+
+/* ---------- Mobile / touch stick state ---------- */
+const touchPad = { up: false, down: false, left: false, right: false };
+
+/**
+ * Own key state (not Phaser isDown alone).
+ * macOS "press-and-hold" accent menu eats held letter keys (WASD) so movement
+ * dies after one step unless we preventDefault + track keydown/keyup ourselves.
+ * Listen in capture phase so we win over other handlers.
+ */
+const keyPad = { up: false, down: false, left: false, right: false };
+const KEY_CODE_DIR = {
+  KeyW: 'up', ArrowUp: 'up',
+  KeyS: 'down', ArrowDown: 'down',
+  KeyA: 'left', ArrowLeft: 'left',
+  KeyD: 'right', ArrowRight: 'right',
+};
+const KEY_CHAR_DIR = {
+  w: 'up', W: 'up', ArrowUp: 'up',
+  s: 'down', S: 'down', ArrowDown: 'down',
+  a: 'left', A: 'left', ArrowLeft: 'left',
+  d: 'right', D: 'right', ArrowRight: 'right',
+};
+
+function clearMoveKeys() {
+  keyPad.up = keyPad.down = keyPad.left = keyPad.right = false;
+}
+
+function isTypingTarget(el) {
+  if (!el || el === document.body) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+}
+
+function dirFromKeyboardEvent(e) {
+  return KEY_CODE_DIR[e.code] || KEY_CHAR_DIR[e.key] || null;
+}
+
+(function initKeyboardMove() {
+  const onDown = (e) => {
+    const dir = dirFromKeyboardEvent(e);
+    if (!dir) return;
+    // allow typing answers in battle input
+    if (isTypingTarget(document.activeElement)) return;
+    // stop macOS accent popup + browser scroll on arrows
+    e.preventDefault();
+    // keep true on repeat — do not clear
+    keyPad[dir] = true;
+  };
+  const onUp = (e) => {
+    const dir = dirFromKeyboardEvent(e);
+    if (!dir) return;
+    keyPad[dir] = false;
+  };
+  // capture:true — fire before Phaser / other listeners
+  window.addEventListener('keydown', onDown, { passive: false, capture: true });
+  window.addEventListener('keyup', onUp, { passive: false, capture: true });
+  window.addEventListener('blur', clearMoveKeys);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearMoveKeys();
+  });
+})();
+
+/** Merge window keyPad + touch D-pad + optional Phaser keys */
+function moveAxis(scene) {
+  let left = keyPad.left || touchPad.left;
+  let right = keyPad.right || touchPad.right;
+  let up = keyPad.up || touchPad.up;
+  let down = keyPad.down || touchPad.down;
+  // Phaser keyboard backup (if plugin still tracking)
+  if (scene && scene.moveKeys) {
+    const k = scene.moveKeys;
+    left = left || k.left.isDown || !!(k.A && k.A.isDown);
+    right = right || k.right.isDown || !!(k.D && k.D.isDown);
+    up = up || k.up.isDown || !!(k.W && k.W.isDown);
+    down = down || k.down.isDown || !!(k.S && k.S.isDown);
+  }
+  let vx = 0, vy = 0;
+  if (left) vx -= 1;
+  if (right) vx += 1;
+  if (up) vy -= 1;
+  if (down) vy += 1;
+  return { vx, vy };
+}
+
+function isTouchDevice() {
+  return (
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0 ||
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+function setDpadVisible(show) {
+  const el = document.getElementById('dpad');
+  if (!el) return;
+  if (show) el.classList.add('show');
+  else el.classList.remove('show');
+}
+
+function setDpadBattleHidden(hidden) {
+  const el = document.getElementById('dpad');
+  if (!el) return;
+  el.classList.toggle('hidden-battle', !!hidden);
+  if (hidden) {
+    touchPad.up = touchPad.down = touchPad.left = touchPad.right = false;
+    document.querySelectorAll('.dpad-btn').forEach((b) => b.classList.remove('on'));
+  }
+}
+
+(function initDpad() {
+  const root = document.getElementById('dpad');
+  if (!root) return;
+
+  // Always show D-pad (mobile + desktop); handy for tablets too
+  setDpadVisible(true);
+  window.showDpad = () => setDpadVisible(true);
+
+  const activePointers = new Map(); // pointerId -> dir
+
+  const setDir = (dir, on, btn) => {
+    touchPad[dir] = on;
+    if (btn) btn.classList.toggle('on', on);
+  };
+
+  root.querySelectorAll('.dpad-btn').forEach((btn) => {
+    const dir = btn.dataset.dir;
+
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      activePointers.set(e.pointerId, dir);
+      setDir(dir, true, btn);
+    });
+
+    const release = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const d = activePointers.get(e.pointerId);
+      if (!d) return;
+      activePointers.delete(e.pointerId);
+      // only clear if no other pointer still holding same dir
+      let still = false;
+      activePointers.forEach((v) => { if (v === d) still = true; });
+      if (!still) setDir(d, false, btn);
+      try { btn.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', (e) => {
+      const d = activePointers.get(e.pointerId);
+      if (!d) return;
+      activePointers.delete(e.pointerId);
+      let still = false;
+      activePointers.forEach((v) => { if (v === d) still = true; });
+      if (!still) setDir(d, false, btn);
+    });
+  });
+
+  window.addEventListener('blur', () => {
+    activePointers.clear();
+    touchPad.up = touchPad.down = touchPad.left = touchPad.right = false;
+    root.querySelectorAll('.dpad-btn').forEach((b) => b.classList.remove('on'));
+  });
+})();
+
+const MONSTER_DEFS = {
+  numbling: {
+    key: 'numbling',
+    name: 'Numbling',
+    maxHp: 40,
+    atk: 4,
+    portrait: 'assets/numbling.png',
+    flavor: '* Numbling กระเด้งตัวเลขไปมา\n* มันดูไม่เก่งเลขเท่าไหร่...',
+    pool: 'easy',
+  },
+  fractionWisp: {
+    key: 'fractionWisp',
+    name: 'Fraction Wisp',
+    maxHp: 60,
+    atk: 6,
+    portrait: 'assets/fraction_wisp.png',
+    flavor: '* Fraction Wisp ลอยวนเป็นเสี้ยววงกลม\n* กลิ่นของเศษส่วนลอยอยู่ทั่วสนาม',
+    pool: 'medium',
+  },
+  decimalBehemoth: {
+    key: 'decimalBehemoth',
+    name: 'Decimal Behemoth',
+    maxHp: 100,
+    atk: 9,
+    portrait: 'assets/decimal_behemoth.png',
+    flavor: '* Decimal Behemoth ขวางทาง\n* จุดทศนิยมบนอกมันเรืองแสงน่ากลัว',
+    pool: 'hard',
+  },
+};
+
+/**
+ * Player spawn — open plaza south of the crystal (NOT on a monster).
+ * Monsters sit in side rooms / far corners so start is safe.
+ */
+const PLAYER_SPAWN = { x: 960, y: 820 };
+
+/** overworld spawns — patrol = half-width of walk range from home X (map coords) */
+const SPAWNS = [
+  { x: 280, y: 260, type: 'numbling', patrol: 90, speed: 42 },
+  { x: 1620, y: 250, type: 'numbling', patrol: 90, speed: 38 },
+  { x: 300, y: 700, type: 'fractionWisp', patrol: 100, speed: 50 },
+  { x: 1600, y: 720, type: 'fractionWisp', patrol: 100, speed: 48 },
+  { x: 960, y: 280, type: 'decimalBehemoth', patrol: 70, speed: 26 },
+];
+
+/* ---------- Math problem generator (ป.4-ish) ---------- */
+function rand(a, b) { return Math.floor(Math.random() * (b - a + 1)) + a; }
+
+/** @returns {{text:string, answer:number, difficulty:1|2|3, label:string, damage:number, time:number}} */
+function makeProblem(pool) {
+  // difficulty 1 easy / 2 mid / 3 hard → damage & timer
+  const roll = () => {
+    if (pool === 'easy') {
+      const t = rand(0, 2);
+      if (t === 0) {
+        const a = rand(10, 50), b = rand(10, 50);
+        return { text: `${a} + ${b} = ?`, answer: a + b, difficulty: 1, label: 'ง่าย · บวก' };
+      }
+      if (t === 1) {
+        const a = rand(20, 90), b = rand(5, a - 1);
+        return { text: `${a} - ${b} = ?`, answer: a - b, difficulty: 1, label: 'ง่าย · ลบ' };
+      }
+      const a = rand(2, 9), b = rand(2, 9);
+      return { text: `${a} × ${b} = ?`, answer: a * b, difficulty: 1, label: 'ง่าย · คูณ' };
+    }
+    if (pool === 'medium') {
+      const t = rand(0, 3);
+      if (t === 0) {
+        const a = rand(100, 400), b = rand(50, 300);
+        return { text: `${a} + ${b} = ?`, answer: a + b, difficulty: 2, label: 'ปานกลาง · บวกหลักร้อย' };
+      }
+      if (t === 1) {
+        const a = rand(100, 500), b = rand(20, a - 10);
+        return { text: `${a} - ${b} = ?`, answer: a - b, difficulty: 2, label: 'ปานกลาง · ลบ' };
+      }
+      if (t === 2) {
+        const a = rand(3, 12), b = rand(3, 12);
+        return { text: `${a} × ${b} = ?`, answer: a * b, difficulty: 2, label: 'ปานกลาง · สูตรคูณ' };
+      }
+      // simple fraction of whole: n/d of amount? keep integer: equal denominators
+      const d = [2, 4, 5, 8][rand(0, 3)];
+      const n1 = rand(1, d - 1), n2 = rand(1, d - n1);
+      return {
+        text: `${n1}/${d} + ${n2}/${d} = ? (ตอบเป็นเศษ เช่น ${n1 + n2}/${d} หรือทศนิยมถ้าหารลง)`,
+        answer: (n1 + n2) / d,
+        // accept fraction form via special parser — store both
+        answerFrac: [n1 + n2, d],
+        difficulty: 2,
+        label: 'ปานกลาง · เศษส่วน',
+        frac: true,
+      };
+    }
+    // hard
+    const t = rand(0, 3);
+    if (t === 0) {
+      const a = rand(200, 900), b = rand(100, 800);
+      return { text: `${a} + ${b} = ?`, answer: a + b, difficulty: 3, label: 'ยาก · บวกใหญ่' };
+    }
+    if (t === 1) {
+      const a = rand(2, 12), b = rand(2, 12), c = rand(2, 9);
+      return { text: `${a} × ${b} + ${c} = ?`, answer: a * b + c, difficulty: 3, label: 'ยาก · คูณบวก' };
+    }
+    if (t === 2) {
+      const b = rand(2, 12), ans = rand(2, 12), a = b * ans;
+      return { text: `${a} ÷ ${b} = ?`, answer: ans, difficulty: 3, label: 'ยาก · หารลงตัว' };
+    }
+    // decimal compare-style calc
+    const a = rand(1, 9) + rand(0, 9) / 10;
+    const b = rand(1, 9) + rand(0, 9) / 10;
+    const aa = Math.round(a * 10) / 10, bb = Math.round(b * 10) / 10;
+    const sum = Math.round((aa + bb) * 10) / 10;
+    return {
+      text: `${aa} + ${bb} = ?`,
+      answer: sum,
+      difficulty: 3,
+      label: 'ยาก · ทศนิยม',
+      decimal: true,
+    };
+  };
+
+  const p = roll();
+  // damage & time by difficulty
+  const table = {
+    1: { damage: 12, time: 15 },
+    2: { damage: 20, time: 12 },
+    3: { damage: 32, time: 10 },
+  };
+  const t = table[p.difficulty];
+  p.damage = t.damage;
+  p.time = t.time;
+  return p;
+}
+
+function answersMatch(problem, raw) {
+  const s = String(raw).trim().replace(/,/g, '');
+  if (!s) return false;
+
+  if (problem.frac && problem.answerFrac) {
+    // accept "3/4" or decimal equal
+    if (s.includes('/')) {
+      const [n, d] = s.split('/').map(Number);
+      if (!d) return false;
+      const [an, ad] = problem.answerFrac;
+      return n * ad === an * d; // cross multiply
+    }
+    const v = Number(s);
+    if (Number.isNaN(v)) return false;
+    return Math.abs(v - problem.answer) < 1e-6;
+  }
+
+  if (problem.decimal) {
+    const v = Number(s);
+    if (Number.isNaN(v)) return false;
+    return Math.abs(v - problem.answer) < 0.051;
+  }
+
+  const v = Number(s);
+  if (Number.isNaN(v)) return false;
+  return v === problem.answer;
+}
+
+/* ---------- Battle state ---------- */
+const battle = {
+  active: false,
+  def: null,
+  enemyHp: 0,
+  playerHp: 20,
+  playerMax: 20,
+  phase: 'menu', // menu | quiz | resolve | end
+  problem: null,
+  timer: 0,
+  timerMax: 1,
+  timerId: null,
+  overworldMonster: null,
+  busy: false,
+};
+
+function setBar(el, ratio) {
+  const r = Math.max(0, Math.min(1, ratio));
+  el.style.transform = `scaleX(${r})`;
+}
+
+function flashScreen(ms = 80) {
+  const f = document.getElementById('flash');
+  f.style.display = 'block';
+  f.style.opacity = '1';
+  setTimeout(() => {
+    f.style.transition = 'opacity .15s';
+    f.style.opacity = '0';
+    setTimeout(() => {
+      f.style.display = 'none';
+      f.style.transition = '';
+      f.style.opacity = '1';
+    }, 160);
+  }, ms);
+}
+
+function typeDialog(text, done) {
+  const el = document.getElementById('bDialog');
+  el.innerHTML = '';
+  let i = 0;
+  const plain = text.replace(/\n/g, '\n');
+  const id = setInterval(() => {
+    i++;
+    // simple: no tag parsing during type — set full with basic tags after
+    el.textContent = plain.slice(0, i);
+    if (i >= plain.length) {
+      clearInterval(id);
+      // re-apply simple color markers *none* — use HTML if provided via mark
+      if (done) done();
+    }
+  }, 16);
+  return id;
+}
+
+function setDialogHtml(html) {
+  document.getElementById('bDialog').innerHTML = html;
+}
+
+function updateBattleHud() {
+  const b = battle;
+  setBar(document.getElementById('bEnemyHpFill'), b.enemyHp / b.def.maxHp);
+  setBar(document.getElementById('bPlayerHpFill'), b.playerHp / b.playerMax);
+  document.getElementById('bPlayerHpText').textContent =
+    `${Math.max(0, b.playerHp)} / ${b.playerMax}`;
+}
+
+function showMenu(show) {
+  document.getElementById('bMenu').classList.toggle('hidden', !show);
+}
+function showQuiz(show) {
+  document.getElementById('bQuiz').classList.toggle('hidden', !show);
+}
+
+function stopTimer() {
+  if (battle.timerId) {
+    clearInterval(battle.timerId);
+    battle.timerId = null;
+  }
+}
+
+function startTimer() {
+  stopTimer();
+  battle.timer = battle.problem.time;
+  battle.timerMax = battle.problem.time;
+  setBar(document.getElementById('bTimerFill'), 1);
+  battle.timerId = setInterval(() => {
+    if (!battle.active || battle.phase !== 'quiz') return;
+    battle.timer -= 0.1;
+    setBar(document.getElementById('bTimerFill'), battle.timer / battle.timerMax);
+    if (battle.timer <= 0) {
+      battle.timer = 0;
+      stopTimer();
+      onTimeout();
+    }
+  }, 100);
+}
+
+function openBattle(def, overworldSprite) {
+  clearMoveKeys();
+  battle.active = true;
+  battle.def = def;
+  battle.enemyHp = def.maxHp;
+  battle.playerHp = battle.playerMax;
+  battle.phase = 'menu';
+  battle.overworldMonster = overworldSprite;
+  battle.busy = false;
+  battle.problem = null;
+
+  document.getElementById('battle').classList.add('on');
+  document.getElementById('battle').setAttribute('aria-hidden', 'false');
+  setDpadBattleHidden(true);
+  document.getElementById('bEnemyName').textContent = def.name;
+  document.getElementById('bEnemySprite').src = def.portrait;
+  document.getElementById('bEnemySprite').className = '';
+  document.getElementById('bPortrait').src = 'assets/portrait_player.png';
+  document.getElementById('bMsg').textContent = '';
+  document.getElementById('bFx').className = '';
+  document.getElementById('bFx').textContent = '';
+
+  showQuiz(false);
+  showMenu(true);
+  updateBattleHud();
+  flashScreen(60);
+  setDialogHtml(def.flavor.replace(/\n/g, '<br>'));
+
+  if (window.gameScene) window.gameScene.scene.pause();
+}
+
+function closeBattle(won) {
+  stopTimer();
+  clearMoveKeys();
+  battle.active = false;
+  battle.phase = 'end';
+  showQuiz(false);
+  showMenu(true);
+  document.getElementById('battle').classList.remove('on');
+  document.getElementById('battle').setAttribute('aria-hidden', 'true');
+  setDpadBattleHidden(false);
+
+  const spr = battle.overworldMonster;
+  battle.overworldMonster = null;
+
+  if (window.gameScene) {
+    window.gameScene.scene.resume();
+    if (won && spr && spr.active) {
+      // fade out defeat
+      window.gameScene.tweens.add({
+        targets: spr,
+        alpha: 0,
+        scale: 0.2,
+        duration: 350,
+        onComplete: () => spr.destroy(),
+      });
+      window.gameScene.addScore(1);
+    } else if (!won) {
+      // push player back a bit
+      if (spr && spr.active) {
+        const p = window.gameScene.player;
+        const dx = p.x - spr.x, dy = p.y - spr.y;
+        const len = Math.hypot(dx, dy) || 1;
+        p.x += (dx / len) * 40;
+        p.y += (dy / len) * 40;
+      }
+      window.gameScene.hurtOverworld(5);
+    }
+    // brief i-frames so we don't re-trigger instantly
+    window.gameScene.grantIframes(900);
+  }
+}
+
+function beginFight() {
+  if (!battle.active || battle.busy) return;
+  battle.phase = 'quiz';
+  battle.problem = makeProblem(battle.def.pool);
+  const p = battle.problem;
+
+  showMenu(false);
+  showQuiz(true);
+  document.getElementById('bDiff').textContent =
+    `${p.label}  ·  ดาเมจ ${p.damage}  ·  เวลา ${p.time}s`;
+  document.getElementById('bQtext').textContent = p.text.split(' (')[0];
+  document.getElementById('bMsg').textContent = '';
+  const input = document.getElementById('bAnswer');
+  input.value = '';
+  setDialogHtml(`* ถึงตาคุณแล้ว!<br>* ตอบให้ถูกเพื่อ <span class="yel">ปล่อยท่าโจมตี</span>`);
+  startTimer();
+  setTimeout(() => input.focus(), 50);
+}
+
+function playPlayerAttackFx(damage) {
+  const fx = document.getElementById('bFx');
+  const symbols = ['＋', '１', '＝', '∫', '×'];
+  fx.textContent = symbols[rand(0, symbols.length - 1)] + ' ' + damage;
+  fx.className = 'show';
+  const spr = document.getElementById('bEnemySprite');
+  spr.classList.add('hit');
+  const port = document.getElementById('bPortrait');
+  port.style.filter = 'drop-shadow(0 0 10px #6cf) brightness(1.3)';
+  setTimeout(() => {
+    spr.classList.remove('hit');
+    fx.className = '';
+    port.style.filter = '';
+  }, 450);
+}
+
+function playMonsterAttackFx() {
+  const spr = document.getElementById('bEnemySprite');
+  spr.classList.add('attacking');
+  document.getElementById('bPortrait').style.filter = 'brightness(2)';
+  setTimeout(() => {
+    spr.classList.remove('attacking');
+    document.getElementById('bPortrait').style.filter = '';
+  }, 400);
+}
+
+function onCorrect() {
+  if (battle.phase !== 'quiz') return;
+  stopTimer();
+  battle.busy = true;
+  battle.phase = 'resolve';
+  showQuiz(false);
+
+  const dmg = battle.problem.damage;
+  battle.enemyHp = Math.max(0, battle.enemyHp - dmg);
+  updateBattleHud();
+  playPlayerAttackFx(dmg);
+
+  setDialogHtml(
+    `* <span class="cya">ถูกต้อง!</span><br>* คุณปล่อยพลังตัวเลขใส่ ${battle.def.name} <span class="yel">${dmg}</span> ดาเมจ!`
+  );
+
+  setTimeout(() => {
+    if (battle.enemyHp <= 0) {
+      setDialogHtml(`* ${battle.def.name} ล้มลง!<br>* <span class="yel">YOU WON!</span>`);
+      setTimeout(() => closeBattle(true), 1100);
+      return;
+    }
+    // back to menu for next turn (player keeps initiative like simplified DR)
+    battle.busy = false;
+    battle.phase = 'menu';
+    showMenu(true);
+    setDialogHtml(`* ${battle.def.name} ยังยืนอยู่!<br>* เลือกการกระทำ`);
+  }, 700);
+}
+
+function hurtPlayer(amount, reasonHtml) {
+  battle.busy = true;
+  battle.phase = 'resolve';
+  showQuiz(false);
+  playMonsterAttackFx();
+  battle.playerHp = Math.max(0, battle.playerHp - amount);
+  updateBattleHud();
+  setDialogHtml(reasonHtml);
+
+  setTimeout(() => {
+    if (battle.playerHp <= 0) {
+      setDialogHtml(`* <span class="red">HP หมด...</span><br>* YOU LOST...`);
+      setTimeout(() => closeBattle(false), 1100);
+      return;
+    }
+    battle.busy = false;
+    battle.phase = 'menu';
+    showMenu(true);
+    setDialogHtml(`* ยังสู้ต่อได้!<br>* เลือกการกระทำ`);
+  }, 700);
+}
+
+function onWrong() {
+  if (battle.phase !== 'quiz') return;
+  stopTimer();
+  const atk = battle.def.atk;
+  hurtPlayer(
+    atk,
+    `* <span class="red">ผิด!</span><br>* ${battle.def.name} โจมตีคุณ เสีย <span class="red">${atk}</span> HP`
+  );
+}
+
+function onTimeout() {
+  if (battle.phase !== 'quiz') return;
+  const atk = battle.def.atk + 2;
+  hurtPlayer(
+    atk,
+    `* <span class="red">หมดเวลา!</span><br>* ${battle.def.name} ฉวยโอกาสโจมตี เสีย <span class="red">${atk}</span> HP`
+  );
+}
+
+function onCheck() {
+  if (!battle.active || battle.busy || battle.phase !== 'menu') return;
+  setDialogHtml(
+    `* ${battle.def.name} — ATK ${battle.def.atk} HP ${battle.enemyHp}/${battle.def.maxHp}<br>* โจทย์ระดับ <span class="yel">${battle.def.pool}</span> · ตอบถูกยิ่งยาก ดาเมจยิ่งแรง`
+  );
+}
+
+function onMercy() {
+  if (!battle.active || battle.busy || battle.phase !== 'menu') return;
+  // flee with risk if enemy hp high
+  if (battle.enemyHp < battle.def.maxHp * 0.35 || Math.random() < 0.45) {
+    setDialogHtml(`* หนีรอดมาได้...`);
+    setTimeout(() => closeBattle(false), 700);
+  } else {
+    hurtPlayer(
+      Math.max(2, Math.floor(battle.def.atk / 2)),
+      `* หนีไม่สำเร็จ!<br>* ${battle.def.name} ขวางทางแล้วโจมตี`
+    );
+  }
+}
+
+/* menu buttons */
+document.querySelectorAll('.bBtn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const act = btn.dataset.act;
+    if (act === 'fight') beginFight();
+    else if (act === 'check') onCheck();
+    else if (act === 'mercy') onMercy();
+  });
+});
+
+document.getElementById('bSubmit').addEventListener('click', () => {
+  if (battle.phase !== 'quiz' || battle.busy) return;
+  const raw = document.getElementById('bAnswer').value;
+  if (answersMatch(battle.problem, raw)) onCorrect();
+  else {
+    document.getElementById('bMsg').textContent = 'ยังไม่ถูก...';
+    onWrong();
+  }
+});
+
+document.getElementById('bAnswer').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    document.getElementById('bSubmit').click();
+  }
+});
+
+// keyboard menu shortcuts when battle menu open
+window.addEventListener('keydown', (e) => {
+  if (!battle.active || battle.phase !== 'menu' || battle.busy) return;
+  if (e.key === 'z' || e.key === 'Z' || e.key === 'Enter') beginFight();
+  if (e.key === 'x' || e.key === 'X') onCheck();
+});
+
+/* ---------- Phaser overworld ---------- */
+class Overworld extends Phaser.Scene {
+  constructor() {
+    super('overworld');
+    this.iframesUntil = 0;
+    this.score = 0;
+    this.owHp = 20;
+  }
+
+  preload() {
+    this.load.image('map', 'assets/map_numeria.png');
+    this.load.spritesheet('player', 'assets/player_walk.png', {
+      frameWidth: TILE,
+      frameHeight: TILE,
+    });
+    this.load.spritesheet('numbling', 'assets/numbling_walk.png', {
+      frameWidth: TILE,
+      frameHeight: TILE,
+    });
+    this.load.spritesheet('fractionWisp', 'assets/fraction_wisp_walk.png', {
+      frameWidth: TILE,
+      frameHeight: TILE,
+    });
+    this.load.spritesheet('decimalBehemoth', 'assets/decimal_behemoth_walk.png', {
+      frameWidth: TILE,
+      frameHeight: TILE,
+    });
+  }
+
+  create() {
+    window.gameScene = this;
+
+    // world bounds (map larger than camera)
+    this.physics.world.setBounds(0, 0, MAP_W, MAP_H);
+    this.cameras.main.setBounds(0, 0, MAP_W, MAP_H);
+    this.cameras.main.setBackgroundColor('#0a0a14');
+
+    // map background (open plaza style — free walk for now, no wall collision)
+    this.add.image(0, 0, 'map').setOrigin(0, 0).setDisplaySize(MAP_W, MAP_H).setDepth(0);
+
+    // soft grid overlay so open floor still reads as walkable RPG space
+    const g = this.add.graphics().setDepth(1).setAlpha(0.18);
+    g.lineStyle(1, 0x88aacc, 1);
+    for (let x = 0; x <= MAP_W; x += TILE * 2) g.lineBetween(x, 0, x, MAP_H);
+    for (let y = 0; y <= MAP_H; y += TILE * 2) g.lineBetween(0, y, MAP_W, y);
+
+    // world title (scrolls with map)
+    this.add.text(MAP_W / 2, 28, 'NUMERIA  ·  CRYSTAL ACADEMY', {
+      fontFamily: 'Courier New',
+      fontSize: '16px',
+      color: '#a8d4ff',
+      backgroundColor: '#0008',
+      padding: { x: 10, y: 4 },
+    }).setOrigin(0.5, 0).setDepth(2);
+
+    // player — 2× size, safe spawn (away from monsters)
+    this.player = this.physics.add.sprite(PLAYER_SPAWN.x, PLAYER_SPAWN.y, 'player', 0);
+    this.player.setCollideWorldBounds(true);
+    this.player.setScale(CHAR_SCALE);
+    this.player.setDepth(10);
+    this.player.body.setSize(14, 16).setOffset(9, 12);
+    this.player.setMaxVelocity(220, 220);
+    this.player.setDrag(0, 0);
+    this.player.body.setAllowGravity(false);
+
+    // brief spawn i-frames so a nearby patrol never opens battle on frame 1
+    this.grantIframes(1800);
+
+    // camera follows player (keeps hero near screen center; higher lerp = snappier)
+    this.cameras.main.startFollow(this.player, true, 0.22, 0.22);
+    this.cameras.main.setRoundPixels(true);
+
+    this.anims.create({
+      key: 'walk',
+      frames: this.anims.generateFrameNumbers('player', { start: 0, end: 3 }),
+      frameRate: 8,
+      repeat: -1,
+    });
+    // monster walk cycles (4 frames each)
+    [
+      { key: 'numbling', anim: 'numbling-walk', rate: 8 },
+      { key: 'fractionWisp', anim: 'fractionWisp-walk', rate: 7 },
+      { key: 'decimalBehemoth', anim: 'decimalBehemoth-walk', rate: 6 },
+    ].forEach(({ key, anim, rate }) => {
+      this.anims.create({
+        key: anim,
+        frames: this.anims.generateFrameNumbers(key, { start: 0, end: 3 }),
+        frameRate: rate,
+        repeat: -1,
+      });
+    });
+
+    this.monsters = this.physics.add.group();
+    SPAWNS.forEach((s) => {
+      const m = this.monsters.create(s.x, s.y, s.type, 0);
+      m.setData('type', s.type);
+      m.setData('homeX', s.x);
+      m.setData('homeY', s.y);
+      m.setData('patrol', s.patrol ?? 70);
+      m.setData('speed', s.speed ?? 40);
+      m.setData('dir', Math.random() < 0.5 ? -1 : 1);
+      m.setCollideWorldBounds(true);
+      m.setScale(CHAR_SCALE);
+      m.body.setSize(18, 18).setOffset(7, 8);
+      m.setDepth(5);
+      m.play(`${s.type}-walk`);
+      m.setVelocityX(m.getData('dir') * m.getData('speed'));
+      m.setFlipX(m.getData('dir') < 0);
+    });
+
+    // Phaser keys as backup; preventDefault handled by our capture listener
+    if (this.input.keyboard) {
+      this.input.keyboard.enabled = true;
+      this.moveKeys = this.input.keyboard.addKeys({
+        up: Phaser.Input.Keyboard.KeyCodes.UP,
+        down: Phaser.Input.Keyboard.KeyCodes.DOWN,
+        left: Phaser.Input.Keyboard.KeyCodes.LEFT,
+        right: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+        W: Phaser.Input.Keyboard.KeyCodes.W,
+        A: Phaser.Input.Keyboard.KeyCodes.A,
+        S: Phaser.Input.Keyboard.KeyCodes.S,
+        D: Phaser.Input.Keyboard.KeyCodes.D,
+      });
+    }
+
+    this.physics.add.overlap(this.player, this.monsters, (p, m) => {
+      if (battle.active) return;
+      if (this.time.now < this.iframesUntil) return;
+      if (!m.active) return;
+      const type = m.getData('type');
+      const def = MONSTER_DEFS[type];
+      if (!def) return;
+      openBattle(def, m);
+    });
+
+    // HUD fixed to camera (does not scroll with map)
+    this.hud = this.add.text(12, VIEW_H - 28, '', {
+      fontFamily: 'Courier New',
+      fontSize: '15px',
+      color: '#cfc',
+      backgroundColor: '#000a',
+      padding: { x: 8, y: 4 },
+    }).setDepth(100).setScrollFactor(0);
+    this.refreshHud();
+  }
+
+  refreshHud() {
+    this.hud.setText(`HP ${this.owHp}/20   WINS ${this.score}   ศัตรู ${this.monsters.countActive(true)}`);
+  }
+
+  addScore(n) {
+    this.score += n;
+    this.refreshHud();
+    if (this.monsters.countActive(true) === 0) {
+      this.time.delayedCall(400, () => {
+        this.add.text(VIEW_W / 2, VIEW_H / 2, 'ZONE CLEAR!\nเก่งมาก', {
+          fontFamily: 'Courier New',
+          fontSize: '28px',
+          color: '#ff0',
+          align: 'center',
+          backgroundColor: '#000c',
+          padding: { x: 16, y: 12 },
+        }).setOrigin(0.5).setDepth(100).setScrollFactor(0);
+      });
+    }
+  }
+
+  hurtOverworld(n) {
+    this.owHp = Math.max(0, this.owHp - n);
+    this.refreshHud();
+    this.cameras.main.shake(120, 0.01);
+    if (this.owHp <= 0) {
+      this.time.delayedCall(200, () => {
+        alert('พลังชีวิตหมด — เริ่มใหม่');
+        location.reload();
+      });
+    }
+  }
+
+  grantIframes(ms) {
+    this.iframesUntil = this.time.now + ms;
+    this.player.setTint(0x88aaff);
+    this.time.delayedCall(ms, () => this.player.clearTint());
+  }
+
+  updateMonsterPatrol() {
+    this.monsters.getChildren().forEach((m) => {
+      if (!m.active) return;
+      if (battle.active) {
+        m.setVelocity(0, 0);
+        if (m.anims.isPlaying) m.anims.pause();
+        return;
+      }
+      if (m.anims.isPaused) m.anims.resume();
+
+      const homeX = m.getData('homeX');
+      const homeY = m.getData('homeY');
+      const patrol = m.getData('patrol');
+      const speed = m.getData('speed');
+      let dir = m.getData('dir');
+
+      if (m.x >= homeX + patrol) dir = -1;
+      else if (m.x <= homeX - patrol) dir = 1;
+      // bounce off world edges
+      if (m.x <= 40) dir = 1;
+      if (m.x >= MAP_W - 40) dir = -1;
+
+      m.setData('dir', dir);
+      m.setVelocityX(dir * speed);
+      m.setVelocityY(0);
+      // lock lane so walk doesn't drift vertically
+      m.y = homeY;
+      m.setFlipX(dir < 0);
+
+      if (!m.anims.isPlaying) m.play(`${m.getData('type')}-walk`);
+    });
+  }
+
+  update(_time, delta) {
+    if (battle.active) {
+      this.player.setVelocity(0, 0);
+      this.updateMonsterPatrol();
+      return;
+    }
+    this.updateMonsterPatrol();
+
+    const { vx, vy } = moveAxis(this);
+    const speed = 180; // px/sec
+    if (vx !== 0 || vy !== 0) {
+      const len = Math.hypot(vx, vy);
+      const nx = (vx / len) * speed;
+      const ny = (vy / len) * speed;
+      // velocity (physics) + soft position step so one-frame key gaps don't feel sticky
+      this.player.setVelocity(nx, ny);
+      if (vx !== 0) this.player.setFlipX(vx < 0);
+      this.player.anims.play('walk', true);
+    } else {
+      this.player.setVelocity(0, 0);
+      this.player.anims.stop();
+      this.player.setFrame(0);
+    }
+  }
+}
+
+new Phaser.Game({
+  type: Phaser.AUTO,
+  width: VIEW_W,
+  height: VIEW_H,
+  parent: 'game-container',
+  pixelArt: true,
+  backgroundColor: '#0a0a14',
+  physics: {
+    default: 'arcade',
+    arcade: { gravity: { y: 0 }, debug: false },
+  },
+  scene: Overworld,
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+  },
+});
+</script>
+</body>
+</html>

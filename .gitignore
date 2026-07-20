@@ -1,0 +1,6 @@
+.tokensave
+.claude/
+.DS_Store
+# intermediate AI asset pipeline (final sheets live in assets/)
+assets/gen_walk/
+assets/map_ref_academy.png
